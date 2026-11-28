@@ -4,6 +4,8 @@ An AI agent that investigates production incidents and proposes a fix. Anything 
 
 An on-call engineer describes a problem in plain language. A LangGraph agent searches past incidents and runbooks, calls read-only diagnostic tools, reasons over several steps, and proposes a remediation. Write actions stop at an approval gate that is enforced in code, not by prompt.
 
+![An investigation awaiting approval](docs/ui-investigation.png)
+
 [Interactive demo with sample data](https://github.com/prachics/incidentiq-demo) · [Design](docs/DESIGN.md) · [Decisions](docs/DECISIONS.md) · [Evals](docs/EVALS.md)
 
 ## What it does
@@ -27,6 +29,17 @@ flowchart LR
     R --> DB
     A --> DB
 ```
+
+## Layout
+
+| Path | What is there |
+|---|---|
+| `api/incidentiq/` | FastAPI app, LangGraph agent, hybrid RAG, tools, MCP server, mock control plane |
+| `frontend/` | React console (the UI above) |
+| `web/` | Smaller UI bundled into the Docker image at `/app` |
+| `evals/` | 100 scenarios, grader, groundedness judge, retrieval gate |
+| `db/`, `seeds/` | Postgres migrations and the sample-data generator |
+| `tests/` | Backend tests |
 
 ## Run it
 
