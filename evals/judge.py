@@ -41,8 +41,14 @@ A claim is:
   "contradicted" - the evidence says otherwise
 
 Do not use outside knowledge. A claim that is true in general but absent from
-this evidence is "unsupported". General advice and hedging ("this should be
-monitored") is not a factual claim - ignore it.
+this evidence is "unsupported".
+
+Only list sentences that assert a fact about the system or incident. Do NOT list
+- hedges and admissions of uncertainty ("the cause is still unclear", "X could
+  not be determined"),
+- recommendations or advice ("the team should investigate ..."),
+- statements about the analysis itself.
+These are not claims and must not appear in "claims" at all.
 
 Return JSON only:
 
@@ -100,6 +106,23 @@ def _render_analysis(state: dict) -> str:
     return "\n\n".join(parts)
 
 
+# Calibration (evals/results/calibration_*.json) found ~50% of the judge's graded
+# items were hedges or advice, and it marked 13 of 15 of them "supported" - free
+# credit that inflated the score. The prompt now forbids them; this filter is the
+# backstop for when the model ignores the instruction.
+_NON_CLAIM_MARKERS = (
+    "still uncertain", "is uncertain", "are uncertain", "remains unclear", "is unclear",
+    "not clear", "is unknown", "still unknown", "could not be determined", "cannot be determined",
+    "not been quantified", "inability to determine", "should investigate",
+    "consider ", "needed to", "are needed", "is needed",
+)
+
+
+def _is_non_claim(text: str) -> bool:
+    t = text.lower()
+    return any(m in t for m in _NON_CLAIM_MARKERS)
+
+
 def score_groundedness(llm: LLMProvider, state: dict) -> GroundednessResult:
     analysis = _render_analysis(state)
     proposal = state.get("proposal") or {}
@@ -131,7 +154,9 @@ def score_groundedness(llm: LLMProvider, state: dict) -> GroundednessResult:
             error="judge returned no parseable verdict",
         )
 
-    claims = [c for c in parsed["claims"] if isinstance(c, dict)]
+    claims = [c for c in parsed["claims"] if isinstance(c, dict)
+              and c.get("verdict") in ("supported", "unsupported", "contradicted")
+              and not _is_non_claim(str(c.get("claim", "")))]
     supported = sum(1 for c in claims if c.get("verdict") == "supported")
     unsupported = sum(1 for c in claims if c.get("verdict") == "unsupported")
     contradicted = sum(1 for c in claims if c.get("verdict") == "contradicted")

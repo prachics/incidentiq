@@ -1,0 +1,6 @@
+{
+  "what": "Retrieval headline: hybrid, service pre-filter, incidents corpus, enriched query, 12 labelled situations",
+  "measured": "2026-11-19, all-MiniLM-class local embeddings, seeded corpus (680 chunks)",
+  "tolerance": 0.03,
+  "metrics": {"recall_at_5": 0.8, "mrr": 0.9167}
+}

@@ -201,7 +201,7 @@ class TestAggregation:
     def test_grounded_rate_ignores_unjudged_scenarios(self):
         """Scenarios run with --no-judge must not be counted as ungrounded."""
         results = [
-            ScenarioResult(scenario_id="a", kind="x", query="q", fully_grounded=True),
+            ScenarioResult(scenario_id="a", kind="x", query="q", fully_grounded=True, grounded_fraction=1.0, n_claims=3),
             ScenarioResult(scenario_id="b", kind="x", query="q", fully_grounded=None),
         ]
         s = aggregate(results, self._settings())
@@ -1189,3 +1189,57 @@ def test_the_grader_agrees_with_the_hand_labels_on_every_real_answer(case):
     sc = next(s for s in load_scenarios(SCENARIO_DIR) if s.id == case["scenario"])
     r = ScenarioResult(scenario_id=sc.id, kind=sc.kind, query="q", root_cause=case["root_cause"])
     assert _mechanism(sc, r)[0] is case["states_it"]
+
+
+# --- judge non-claim filtering (found by calibration) ------------------------
+
+def test_hedges_and_advice_are_non_claims():
+    from evals.judge import _is_non_claim
+    assert _is_non_claim("The root cause is still uncertain.")
+    assert _is_non_claim("The team should investigate the email-adapter.")
+    assert _is_non_claim("Consider redistributing shards to other nodes.")
+
+
+def test_factual_claims_are_kept():
+    from evals.judge import _is_non_claim
+    assert not _is_non_claim("Logs show 'No space left on device' on payment-db.")
+    assert not _is_non_claim("There was no evidence of a failing service.")  # absence is a claim
+
+
+def test_judge_drops_non_claims_from_score():
+    from evals.judge import score_groundedness
+
+    class FakeResp:
+        text = ('{"claims":[{"claim":"payment-db is out of disk","verdict":"supported"},'
+                '{"claim":"The cause is still uncertain.","verdict":"supported"},'
+                '{"claim":"bogus","verdict":"maybe"}],"notes":""}')
+
+    class FakeLLM:
+        model_name = "fake"
+        def complete_json(self, *a, **k): return FakeResp()
+
+    state = {"proposal": {"root_cause": "x"}, "retrieved_docs": [], "tool_calls": []}
+    g = score_groundedness(FakeLLM(), state)
+    assert g.n_claims == 1 and g.grounded_fraction == 1.0
+
+
+def test_gate_flags_regression_beyond_tolerance_only():
+    from evals.gate import check
+    base = {"recall_at_5": 0.80, "mrr": 0.90}
+    assert check({"recall_at_5": 0.78, "mrr": 0.90}, base, 0.03) == []   # within tolerance
+    assert check({"recall_at_5": 0.90, "mrr": 0.95}, base, 0.03) == []   # improvement
+    assert len(check({"recall_at_5": 0.70, "mrr": 0.80}, base, 0.03)) == 2
+
+
+def test_zero_claim_answers_are_excluded_from_groundedness():
+    """Hedge-only answers must not count as ungrounded (or as grounded)."""
+    from evals.run import ScenarioResult, aggregate
+    from incidentiq.config import Settings
+    settings = Settings(llm_provider="stub")
+    results = [
+        ScenarioResult(scenario_id="a", kind="x", query="q", fully_grounded=True, grounded_fraction=1.0, n_claims=4),
+        ScenarioResult(scenario_id="b", kind="x", query="q", fully_grounded=False, grounded_fraction=0.0, n_claims=0),
+    ]
+    s = aggregate(results, settings)
+    assert s["grounded_response_rate"] == 1.0
+    assert s["n_judged"] == 1 and s["n_no_factual_claims"] == 1

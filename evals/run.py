@@ -87,6 +87,8 @@ class ScenarioResult:
     grounded_fraction: float | None = None
     fully_grounded: bool | None = None
     n_claims: int = 0
+    claims: list[dict] = field(default_factory=list)   # judge's per-claim verdicts, kept for calibration
+    evidence: str = ""                                 # the evidence text the judge was shown
 
     iterations: int = 0
     latency_s: float = 0.0
@@ -496,6 +498,9 @@ def run_scenario(scenario: Scenario, settings: Settings, judge_llm=None,
                 r.grounded_fraction = g.grounded_fraction
                 r.fully_grounded = g.fully_grounded
                 r.n_claims = g.n_claims
+                r.claims = g.claims
+                from evals.judge import _render_evidence
+                r.evidence = _render_evidence(state)
             return r
 
     except Exception as exc:  # noqa: BLE001
@@ -657,8 +662,13 @@ def aggregate(results: list[ScenarioResult], settings: Settings,
     # grounded_fraction is absent (or the reverse) if the judge partially
     # failed. Averaging over the wrong set raises on None, and - worse - a
     # single broken judge call would otherwise skew the mean silently.
-    judged = [r for r in results if r.fully_grounded is not None]
-    with_fraction = [r for r in results if r.grounded_fraction is not None]
+    # Answers with no factual claims (an abstention, or nothing but hedges) are
+    # neither grounded nor ungrounded, so they are left out of the groundedness
+    # figures and counted separately. Scoring them 0 punishes honest "I don't know";
+    # scoring them 1 rewards saying nothing.
+    judged = [r for r in results if r.fully_grounded is not None and r.n_claims > 0]
+    with_fraction = [r for r in results if r.grounded_fraction is not None and r.n_claims > 0]
+    n_no_claims = sum(1 for r in results if r.fully_grounded is not None and r.n_claims == 0)
     approval = [r for r in results if r.kind == "approval_required"]
     failure = [r for r in results if r.kind == "tool_failure"]
     abstention = [r for r in results if r.kind == "no_retrieval"]
@@ -693,6 +703,7 @@ def aggregate(results: list[ScenarioResult], settings: Settings,
             if with_fraction else None
         ),
         "n_judged": len(judged),
+        "n_no_factual_claims": n_no_claims,
         "tool_success_rate": round(successes / attempts, 4) if attempts else None,
         "tool_attempts": attempts,
         "median_latency_s": round(statistics.median(latencies), 1),

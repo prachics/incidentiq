@@ -179,7 +179,8 @@ def resume(investigation_id: str, conn: DB, who: Approver, jobs: Jobs) -> dict[s
 
 def _require(conn: psycopg.Connection, investigation_id: str) -> dict[str, Any]:
     row = conn.execute(
-        "SELECT id, user_query, status FROM investigations WHERE id = %s",
+        "SELECT id, user_query, status, entities, iteration, final_summary, failure_reason, "
+        "retrieved_docs, created_at, updated_at FROM investigations WHERE id = %s",
         (investigation_id,),
     ).fetchone()
     if row is None:

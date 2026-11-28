@@ -65,6 +65,7 @@ def build_sheet(results_path: Path, n: int, seed: int = 7) -> Path:
             claims.append({
                 "scenario_id": r["scenario_id"],
                 "claim": c.get("claim"),
+                "evidence": r.get("evidence", ""),
                 "judge_verdict": c.get("verdict"),
                 "human_verdict": None,   # <- fill in: supported|unsupported|contradicted
             })
@@ -94,9 +95,17 @@ def build_sheet(results_path: Path, n: int, seed: int = 7) -> Path:
 
 def score_sheet(path: Path) -> dict:
     data = json.loads(path.read_text())
-    labelled = [c for c in data["claims"] if c.get("human_verdict")]
-    if not labelled:
+    rated = [c for c in data["claims"] if c.get("human_verdict")]
+    if not rated:
         raise SystemExit(f"{path.name} has no human_verdict values filled in.")
+    # "skip" = the labeller judged the item not to be a factual claim (hedging,
+    # advice, a statement about the agent's own uncertainty). Those are excluded
+    # from agreement/kappa but counted: a judge that extracts non-claims and then
+    # grades them is inflating or deflating its own score.
+    skipped = [c for c in rated if c["human_verdict"] == "skip"]
+    labelled = [c for c in rated if c["human_verdict"] != "skip"]
+    if not labelled:
+        raise SystemExit(f"{path.name}: every rated item was skipped.")
 
     human = [c["human_verdict"] for c in labelled]
     judge = [c["judge_verdict"] for c in labelled]
@@ -115,6 +124,14 @@ def score_sheet(path: Path) -> dict:
         for c in labelled if c["judge_verdict"] != c["human_verdict"]
     ]
     return {
+        "labeller": data.get("labeller", "human"),
+        "n_rated": len(rated),
+        "n_non_claims": len(skipped),
+        "non_claim_rate": round(len(skipped) / len(rated), 4),
+        "judge_verdicts_on_non_claims": {
+            v: sum(c["judge_verdict"] == v for c in skipped)
+            for v in ("supported", "unsupported", "contradicted")
+        },
         "n_labelled": len(labelled),
         "raw_agreement": round(agree / len(labelled), 4),
         "cohens_kappa": round(kappa, 4),
@@ -132,7 +149,18 @@ def main() -> int:
 
     if args.score:
         report = score_sheet(Path(args.score))
-        print(f"labelled claims  {report['n_labelled']}")
+        # Persist so the API/dashboard can show it without re-deriving.
+        sp = Path(args.score)
+        d = json.loads(sp.read_text())
+        d.update({"scored": True, "kappa": report["cohens_kappa"], **{
+            k: report[k] for k in ("raw_agreement", "interpretation", "labeller", "n_labelled",
+                                   "n_rated", "n_non_claims", "non_claim_rate",
+                                   "judge_verdicts_on_non_claims")}})
+        sp.write_text(json.dumps(d, indent=2))
+        print(f"labeller         {report['labeller']}")
+        print(f"rated items      {report['n_rated']}  "
+              f"(non-claims skipped: {report['n_non_claims']} = {report['non_claim_rate']:.0%})")
+        print(f"scored claims    {report['n_labelled']}")
         print(f"raw agreement    {report['raw_agreement']:.1%}")
         print(f"Cohen's kappa    {report['cohens_kappa']:.3f}  ({report['interpretation']})")
         if report["disagreements"]:

@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from incidentiq.api import approvals, investigations
+from incidentiq.api import approvals, claims, evalruns, investigations
 from incidentiq.api.auth import Viewer, parse_api_keys
 from incidentiq.api.worker import Worker
 from incidentiq.config import get_settings
@@ -58,6 +58,8 @@ app = FastAPI(
 )
 app.include_router(investigations.router)
 app.include_router(approvals.router)
+app.include_router(claims.router)
+app.include_router(evalruns.router)
 
 setup_tracing("incidentiq-api", get_settings().otel_exporter_otlp_endpoint,
               headers=get_settings().otel_exporter_otlp_headers)
