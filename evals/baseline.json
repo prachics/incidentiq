@@ -1,6 +1,6 @@
 {
   "what": "Retrieval headline: hybrid, service pre-filter, incidents corpus, enriched query, 12 labelled situations",
-  "measured": "2026-11-19, all-MiniLM-class local embeddings, seeded corpus (680 chunks)",
+  "measured": "GitHub Actions CI, CPU torch, freshly seeded corpus (a local run on a different build of the corpus scores 0.80 / 0.917)",
   "tolerance": 0.03,
-  "metrics": {"recall_at_5": 0.8, "mrr": 0.9167}
+  "metrics": {"recall_at_5": 0.75, "mrr": 0.8333}
 }
