@@ -56,6 +56,7 @@ class NodeContext:
         tool_max_retries: int = 3,
         control_plane: Any | None = None,
         settings: Any | None = None,
+        mcp: Any | None = None,
     ):
         self.conn = conn
         self.llm = llm
@@ -65,6 +66,8 @@ class NodeContext:
         self.control_plane = control_plane
         # The runner's settings; None means the environment's.
         self.settings = settings
+        # MCP client for the read-only tools. None calls them in this process.
+        self.mcp = mcp
 
     def embeddings(self) -> Any:
         """The embedding model retrieval uses, from the runner's settings (loaded once
@@ -237,12 +240,7 @@ def retrieve(state: InvestigationState, ctx: NodeContext) -> dict[str, Any]:
         }
         for h in hits
     ]
-    # Union with what is already held, best-scoring copy of each chunk kept.
-    existing = {d["chunk_id"]: d for d in (state.get("retrieved_docs") or [])}
-    for d in docs:
-        if d["chunk_id"] not in existing or d["rrf_score"] > existing[d["chunk_id"]]["rrf_score"]:
-            existing[d["chunk_id"]] = d
-    merged = sorted(existing.values(), key=lambda d: d["rrf_score"], reverse=True)[:12]
+    merged = _merge_docs(state.get("retrieved_docs") or [], docs)
 
     note = (f"retrieve: {len(docs)} documents "
             f"({', '.join(d['parent_doc_id'] for d in docs[:5]) or 'none'})")
@@ -251,6 +249,21 @@ def retrieve(state: InvestigationState, ctx: NodeContext) -> dict[str, Any]:
         "scratchpad": [note],
         "events": [_event("retrieve", started, ok=True, count=len(docs))],
     }
+
+
+def _merge_docs(held: list[dict[str, Any]], new: list[dict[str, Any]], *,
+                new_first: bool = False) -> list[dict[str, Any]]:
+    """Union of passages, at most 12, the best-scoring copy of each chunk kept. Scores
+    of different queries do not compare, so `new_first` ranks a search the agent asked
+    for above what it already held; otherwise its results could be cut straight away."""
+    if new_first:
+        fresh = {d["chunk_id"] for d in new}
+        return [*new, *(d for d in held if d["chunk_id"] not in fresh)][:12]
+    best = {d["chunk_id"]: d for d in held}
+    for d in new:
+        if d["chunk_id"] not in best or d["rrf_score"] > best[d["chunk_id"]]["rrf_score"]:
+            best[d["chunk_id"]] = d
+    return sorted(best.values(), key=lambda d: d["rrf_score"], reverse=True)[:12]
 
 
 # ── 3. plan ─────────────────────────────────────────────────
@@ -366,7 +379,7 @@ def execute_tool_node(state: InvestigationState, ctx: NodeContext) -> dict[str, 
         result = execute_tool(
             ctx.conn, tool, planned["arguments"],
             investigation_id=state["incident_id"], attempt=attempt, injector=ctx.injector,
-            embeddings=ctx.embeddings,
+            embeddings=ctx.embeddings, call=ctx.mcp.call if ctx.mcp else None,
         )
         records.append({
             "tool_name": result.tool_name, "arguments": result.arguments,
@@ -391,11 +404,23 @@ def execute_tool_node(state: InvestigationState, ctx: NodeContext) -> dict[str, 
         note = (f"execute_tool: {planned['tool_name']} failed after {len(records)} "
                 f"attempt(s): {last.error if last else 'unknown'}")
 
+    # Passages the agent searched for itself are as citable as the ones `retrieve` found.
+    found: dict[str, Any] = {}
+    if last is not None and last.ok and last.tool_name == "search_similar_incidents":
+        found["retrieved_docs"] = _merge_docs(state.get("retrieved_docs") or [], [
+            {"chunk_id": r["chunk_id"], "doc_type": r["doc_type"],
+             "parent_doc_id": r["doc_id"], "title": r["title"], "service": r["service"],
+             "excerpt": r["excerpt"], "rrf_score": r["relevance"],
+             "vector_rank": r["vector_rank"], "keyword_rank": r["keyword_rank"]}
+            for r in (last.data or {}).get("results", [])], new_first=True)
+
     return {
+        **found,
         "tool_calls": records,
         "scratchpad": [note],
         "events": [_event("execute_tool", started, ok=bool(last and last.ok),
-                          tool=planned["tool_name"], attempts=len(records))],
+                          tool=planned["tool_name"], attempts=len(records),
+                          transport="mcp" if ctx.mcp else "inprocess")],
     }
 
 
@@ -746,8 +771,9 @@ def act(state: InvestigationState, ctx: NodeContext) -> dict[str, Any]:
             "status": "running",
             "should_continue": True,
             "scratchpad": [
-                f"act: the human REJECTED {pending.get('tool_name')}. "
-                f"Reason: {rejection_reason or 'not given'}. "
+                f"act: the human REJECTED {pending.get('tool_name')} on "
+                f"{(pending.get('arguments') or {}).get('service') or 'its target'}. "
+                f"Reason: {(rejection_reason or 'not given').rstrip('.')}. "
                 "Revise the diagnosis - do not propose this action again."
             ],
             "events": [_event("act", started, ok=True, decision="rejected")],

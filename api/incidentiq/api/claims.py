@@ -46,6 +46,11 @@ def check_claims(investigation_id: str, conn: DB, _: Viewer) -> dict[str, Any]:
         raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED,
                             "the evaluation package is not installed with this API") from exc
 
+    if get_settings().llm_provider == "rules":
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "checking claims needs a language model; this server runs "
+                            "offline rules")
+
     inv = conn.execute(
         "SELECT status, final_summary, retrieved_docs FROM investigations WHERE id = %s",
         (investigation_id,)).fetchone()

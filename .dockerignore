@@ -1,11 +1,9 @@
 .venv/
 .git/
-__pycache__/
+**/__pycache__/
 *.pyc
-node_modules/
-evals/results/
+**/node_modules/
+**/dist/
 docs/
 tests/
 .env
-web/node_modules
-web/dist

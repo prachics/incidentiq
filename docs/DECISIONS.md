@@ -563,3 +563,77 @@ data in every trace backend; they stay in the stored investigation state.
 
 **Reversal.** Unset the two variables, or point them at another OTLP backend.
 
+
+---
+
+## 24. The agent reaches its read-only tools through MCP
+
+**Decision.** The agent starts `python -m incidentiq.mcp_server` and calls every
+diagnostic tool over stdio (`tools/mcp_client.py`). `TOOL_TRANSPORT=inprocess` calls
+the same functions directly; most tests use it. Approved write actions do not go over
+MCP: they still go through the control plane client.
+
+**Why.** Decision 22 built a server that only outside clients used. With the agent as a
+client too, "the agent can only read" no longer depends on the agent's own code: the
+process that holds the tools lists no write tool and has a database session that
+refuses writes.
+
+**Cost.** One more process, and about half a second to start it. The API keeps one
+server for all its runs, so the search model loads once. A dead server is a failed tool
+call: the retry starts a new one.
+
+**Reversal.** `TOOL_TRANSPORT=inprocess`.
+
+---
+
+## 25. Offline rules are the default reasoner, and the UI says they are not AI
+
+**Decision.** `LLM_PROVIDER=rules` (`llm/rules.py`) answers the same prompts as a model,
+with fixed rules: read the errors, follow them to a dependency if most of them name one,
+see which metrics moved, then copy the diagnosis and the kind of fix from the past
+incident whose error lines match best, or abstain.
+
+**Why.** A demo that needs an API key or a 9 GB model usually does not get run. The
+alternative was sample data in the browser, which shows a UI and none of the system
+behind it. The rules read only the prompt text, as a model does, and know nothing about
+the seeded situations or their answers.
+
+**Cost.** They are brittle: they only recognise this system's log and metric formats, and
+they will repeat a past incident's diagnosis where a model might see a difference. They
+are not evaluated, and the published numbers are from a model, never from the rules.
+
+**Reversal.** Set `LLM_PROVIDER` to `anthropic` or `ollama`.
+
+---
+
+## 26. One web UI, with no sample data in it
+
+**Decision.** `web/` is gone and `frontend/` is the only UI, rebuilt to
+`docs/UI_SPEC.md` and served by the API.
+
+**Why.** There were two. `frontend/` looked better but fell back to built-in sample data
+whenever the API did not answer, so it could look healthy while connected to nothing;
+`web/` was wired up, and was the one in the Docker image. Two UIs also meant two sets of
+types to keep in step with the API.
+
+**Cost.** Without a server there is nothing to look at. That is the intent.
+
+**Reversal.** Both are in the git history.
+
+---
+
+## 27. What the agent searches for, it can cite
+
+**Decision.** Results of the `search_similar_incidents` tool join the retrieved
+documents, ahead of the ones already held.
+
+**Why.** Citations are checked against the retrieved documents, and only the automatic
+`retrieve` step filled them. An agent that searched for the exact error and cited what it
+found had the citation dropped as invented. Automatic retrieval also filters by the
+reported service, so a cause in a dependency could rarely be backed by that dependency's
+own incidents.
+
+**Cost.** The published agent numbers predate this change and decision 24; they have not
+been measured again.
+
+**Reversal.** Remove the merge in `execute_tool_node`.

@@ -447,14 +447,24 @@ def gen_deploys(r: random.Random, live: list[dict]) -> list[dict]:
                 ]),
             })
 
+    # Versions go out in order, so the newest release is also the latest one.
+    for svc in C.SERVICES:
+        own = [d for d in out if d["service"] == svc.name]
+        for d, at in zip(own, sorted(d["deployed_at"] for d in own), strict=True):
+            d["deployed_at"] = at
+
     for sit in live:
         if sit["archetype"] not in deploy_caused:
             continue
         n += 1
+        # The version before it has to be one that really ran, or the rollback the
+        # agent asks for would be refused as "never deployed".
+        previous = [d for d in out if d["service"] == sit["service"]][-1]["version"]
+        major, minor, _ = previous.split(".")
         onset = datetime.fromisoformat(sit["onset"])
         out.append({
             "id": f"DEP-{n:05d}", "service": sit["service"],
-            "version": "v3.12.0", "previous_version": "v3.11.4",
+            "version": f"{major}.{int(minor) + 1}.0", "previous_version": previous,
             "deployed_at": onset - timedelta(minutes=r.randint(4, 25)),
             "deployed_by": r.choice(ENGINEERS),
             "status": "succeeded",

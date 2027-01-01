@@ -18,16 +18,16 @@ Every number below comes from the harness in this repository and can be
 reproduced with the commands given. CI runs the backend tests against Postgres with
 pgvector, and the web app's typecheck, tests and build, on every push.
 
-![An investigation in the web UI on a local 14B model, sped up: payment-service hangs;
-the agent reads payment-service's and payment-db's logs, concludes payment-db is out of
-disk space, and stops at the approval panel with its proposed action](docs/demo.gif)
+![A run with the offline rules: the agent traces web-frontend's errors to a release, the
+approver rejects the rollback, the agent revises, and the approver edits and approves](demo.gif)
 
 ---
 
 ## Quickstart
 
-Requires Docker and Python 3.11 or newer. No API key needed — the default configuration
-uses local embeddings and a local model.
+Requires Docker and Python 3.11 or newer. No API key needed: the default configuration
+uses local embeddings and offline rules. To run the whole system with Docker alone, see the
+[README](../README.md).
 
 ```bash
 git clone https://github.com/prachics/incidentiq.git
@@ -38,9 +38,7 @@ pip install -e ".[dev]"            # pulls torch for local embeddings; ~2 min
 cp .env.example .env
 
 docker compose up -d postgres      # Postgres 16 + pgvector
-python scripts/migrate.py          # apply schema
-python seeds/generate.py           # 500 incidents, 71 runbooks, 38 service docs, mock infra
-python -m incidentiq.rag.indexer   # chunk + embed → 680 searchable chunks
+python scripts/setup_db.py         # schema, 500 incidents, 71 runbooks, 38 service docs, mock infra, 680 searchable chunks
 ```
 
 That gives a fully seeded, working system. To reproduce the retrieval numbers:
@@ -79,8 +77,8 @@ number.
 Optional services:
 
 ```bash
-docker compose up -d jaeger        # traces: set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318, open :16686
-docker compose --profile app up -d # API at :8000, mock control plane at :8100
+docker compose --profile tracing up -d jaeger   # traces: set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318, open :16686
+docker compose up -d --build                    # everything: UI and API at :8000, mock control plane at :8100
 ```
 
 ---
@@ -105,7 +103,7 @@ documents each, searching the incident corpus with the query the agent holds
 after its first log read (the report plus the observed error signatures).
 *Capped* recall divides by min(relevant, 5), the most a top-5 list can find;
 *uncapped* divides by every relevant document. Recall figures elsewhere in this
-README are capped. [`docs/EVALS.md`](docs/EVALS.md) has the full ablation.
+README are capped. [`docs/EVALS.md`](EVALS.md) has the full ablation.
 
 ### Agent
 
@@ -150,7 +148,7 @@ injected tool failure hides that evidence, it abstains instead. The tables above
 are the agent as it stands, after review fixes, which scored the same scenario for
 scenario as the third.
 
-Full methodology, ablations, and limitations: [`docs/EVALS.md`](docs/EVALS.md).
+Full methodology, ablations, and limitations: [`docs/EVALS.md`](EVALS.md).
 
 ---
 
@@ -277,38 +275,39 @@ Interactive docs at `localhost:8000/docs`.
 
 ## Web UI
 
-React 18 + TypeScript (strict), TanStack Query and Tailwind, in `web/`. The API
-serves the built app at `/app`; the Docker image builds it in a Node stage.
+React 18 + TypeScript (strict) and Tailwind, in `frontend/`. The API serves the built
+app at `/app`; the Docker image builds it in a Node stage. What each part should look
+like and do is written down in [`docs/UI_SPEC.md`](UI_SPEC.md).
 
 ```bash
-cd web && npm ci
-npm run dev        # http://localhost:5173/app/ - proxies API calls to localhost:8000
+cd frontend && npm ci
+npm run dev        # http://localhost:5173 - proxies /api to localhost:8000
 npm run build      # then the API serves it at http://localhost:8000/app/
 npm test           # Vitest + Testing Library
 ```
 
 <p align="center">
-  <img src="docs/ui-investigation.png" alt="An investigation waiting for approval: the agent's steps with timings, the proposed action, the root cause with confidence and cited incidents, and the retrieved documents with their vector and keyword ranks" width="900"/>
+  <img src="ui-investigation.png" alt="An incident waiting for approval, with the diagnosis and decision on the left and the evidence on the right" width="900"/>
 </p>
 
 <p align="center">
-  <img src="docs/ui-edit-approve.png" alt="Edit and approve: a form generated from the restart_service argument schema" width="900"/>
+  <img src="ui-edit-approve.png" alt="Edit before approving: a form generated from the rollback_deploy argument schema" width="900"/>
 </p>
 
-- **Investigations:** start one from a report, see each run's status at a glance.
-- **Timeline:** every node the agent ran, in order, with durations, retries and failures, updated live.
-- **Approval panel:** approve, approve with edited arguments (a form generated from the tool's JSON
-  Schema, validated before it is sent), or reject with the reason the agent will revise from. Viewers
-  see the request but cannot decide; a decision another approver made first shows who and when.
-- **Evidence:** the proposal's root cause and remediation, each tool call with its status, latency
-  and retries, and each retrieved document with its rank in vector and keyword search.
-- **Audit log:** the append-only record of who did what.
+- **The case:** the report, the diagnosis, the decision, then every step the agent took with its time.
+- **Evidence:** each check with one line on what it found and the raw result under it, and each past
+  incident with its rank in meaning and keyword search. Links in the diagnosis open their source here.
+- **Decision:** approve, edit the arguments (a form generated from the tool's JSON Schema) and approve,
+  or reject with the reason the agent revises from. Viewers see the request but cannot decide.
+- **Audit trail:** the append-only record of who did what.
+- **System:** what is running, which tools need approval, and the published quality results.
 
 Live updates come from `GET /investigations/{id}/stream`, which samples the investigation once a
 second. Browsers' `EventSource` cannot send an `Authorization` header, so the UI reads the stream with
-`fetch` and a small SSE parser, and polls instead if the stream fails or closes before its `end` event.
-While an approval waits, the page polls slowly so a decision made in another browser shows up. The API
-key lives in `sessionStorage`, not `localStorage`.
+`fetch` and a small SSE parser. If the server goes away, the page keeps what it has, pauses decisions,
+says so, and carries on when the server is back. There is no sample-data fallback: everything on screen
+came from the API. The Viewer/Approver switch picks one of the two demo keys in `.env.example`; it stands
+in for a sign-in, and the server decides what each key may do.
 
 ---
 
@@ -325,7 +324,7 @@ GenAI conventions (`gen_ai.request.model`, `gen_ai.usage.*_tokens`); each retry 
 its own span; a node that handled a failure is still an error span, with the reason.
 
 ```bash
-docker compose up -d jaeger
+docker compose --profile tracing up -d jaeger
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uvicorn incidentiq.api.main:app
 open http://localhost:16686        # service: incidentiq-api
 ```
@@ -511,7 +510,7 @@ is more often a broken expectation than a broken model.
 
 ## Testing
 
-695 backend tests (the API, the agent, the MCP server and the evaluation harness) and 23 frontend tests.
+725 backend tests (the API, the agent, the MCP server and the evaluation harness) and 30 frontend tests.
 Beyond the usual unit coverage, four areas are tested specifically:
 
 - **State recovery.** A test crashes a run mid-investigation with an injected
@@ -538,7 +537,7 @@ Beyond the usual unit coverage, four areas are tested specifically:
 
 ```bash
 pytest -q              # backend
-cd web && npm test     # frontend
+cd frontend && npm test   # UI
 ```
 
 Tests that need Postgres skip cleanly when it is unavailable; `INCIDENTIQ_REQUIRE_DB=1`
@@ -552,9 +551,9 @@ backend tests; a second job typechecks, tests and builds the web app.
 
 | Document | Contents |
 |---|---|
-| [`docs/DESIGN.md`](docs/DESIGN.md) | Why LangGraph over a plain loop (with the counter-argument), retry classification, failure injection, known failure modes, what breaks at 100× scale |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Running log of every non-obvious choice, what it cost, and how to reverse it |
-| [`docs/EVALS.md`](docs/EVALS.md) | Evaluation methodology, ablations, per-run results, and stated limitations |
+| [`docs/DESIGN.md`](DESIGN.md) | Why LangGraph over a plain loop (with the counter-argument), retry classification, failure injection, known failure modes, what breaks at 100× scale |
+| [`docs/DECISIONS.md`](DECISIONS.md) | Running log of every non-obvious choice, what it cost, and how to reverse it |
+| [`docs/EVALS.md`](EVALS.md) | Evaluation methodology, ablations, per-run results, and stated limitations |
 
 ---
 
@@ -567,14 +566,14 @@ backend tests; a second job typechecks, tests and builds the web app.
 | Vector store | PostgreSQL 16 + pgvector (HNSW, cosine) |
 | Keyword search | PostgreSQL full-text search (GIN over a generated `tsvector`) |
 | Embeddings | `BAAI/bge-small-en-v1.5`, 384-dimensional, local |
-| LLM | Swappable: Ollama (local, default), Anthropic, deterministic stub |
+| LLM | Swappable: offline rules (default, not AI), Ollama, Anthropic, deterministic stub |
 | Packaging | Docker Compose |
 | Observability | OpenTelemetry (OTLP → Jaeger or Langfuse), Prometheus metrics |
-| Tool access | MCP server (official Python SDK, stdio) |
-| Frontend | React 18, TypeScript (strict), Vite, TanStack Query, Tailwind, Vitest |
+| Tool access | The agent calls its read-only tools through an MCP server (official Python SDK, stdio) |
+| Frontend | React 18, TypeScript (strict), Vite, Tailwind, Vitest |
 
 ---
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE).
+MIT, see [`LICENSE`](../LICENSE).

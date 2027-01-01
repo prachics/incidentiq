@@ -1,21 +1,18 @@
-# IncidentIQ frontend
+# IncidentIQ UI
 
-React + TypeScript + Vite + Tailwind. Four things on screen:
-
-- **Investigation**: diagnosis, the human-approval card (edit arguments, approve, or reject with a reason), the agent's tool-call steps, and the retrieved incident history with expandable evidence.
-- **Claims check**: runs the eval harness's groundedness judge on one investigation's real evidence and shows each claim as supported, unsupported or contradicted. The UI states whether the judge has been calibrated against human labels.
-- **Evals**: the latest valid run from `evals/results`, per-kind completion, failure modes, and judge calibration. Runs dominated by harness errors are marked invalid rather than shown as results.
-- **Roles**: viewer or approver, matching the API keys.
-
-## Run it
+React 18, TypeScript, Vite and Tailwind. Design and behaviour: [docs/UI_SPEC.md](../docs/UI_SPEC.md).
 
 ```bash
-# API (from the repo root). PYTHONPATH lets the claims endpoint import the eval judge.
-PYTHONPATH=. API_KEYS="dev-viewer-key:viewer:viewer,dev-approver-key:approver:approver" \
-  uvicorn incidentiq.api.main:app --port 8000 --app-dir api
-
-cd frontend && npm install && npm run dev      # proxies /api to localhost:8000
-API_URL=http://localhost:8001 npm run dev      # or point the proxy elsewhere
+npm install
+npm run dev                                 # proxies /api to localhost:8000
+API_URL=http://localhost:8001 npm run dev   # or to another API
+npm test
 ```
 
-If no API answers, the UI falls back to clearly labelled **sample data**, so a static build (`npm run build`) works as a public demo without Ollama or a database.
+| Path | What is there |
+|---|---|
+| `src/api/` | Types, requests and the event-stream reader |
+| `src/useCase.ts` | Keeps one incident, and the list, current; notices when the server goes away |
+| `src/lib/describe.ts` | Turns API data into the sentences on screen |
+| `src/lib/schemaForm.ts` | Form fields and checks from a tool's JSON Schema |
+| `src/components/` | The case, the decision, evidence, steps, audit trail and system pages |

@@ -228,15 +228,18 @@ def execute_tool(
     attempt: int = 1,
     injector: FailureInjector | None = None,
     embeddings: Callable[[], Any] | None = None,
+    call: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
 ) -> ToolResult:
     """Run one tool once, with failure injection and timing. No retries here -
     retry policy belongs to the caller, which is what makes it testable.
     Each attempt is its own span, so retries are visible in the trace.
-    `embeddings` gives a tool that searches (`uses_embeddings`) the caller's model."""
+    `embeddings` gives a tool that searches (`uses_embeddings`) the caller's model.
+    `call(name, arguments)` runs the tool somewhere else, such as the MCP server;
+    validation, failure injection, timing and tracing stay here either way."""
     with span(f"tool {tool.name}", **{"incidentiq.tool": tool.name,
                                       "incidentiq.tool.attempt": attempt}) as current:
         result = _execute_tool(conn, tool, raw_args, investigation_id=investigation_id,
-                               attempt=attempt, injector=injector, embeddings=embeddings)
+                               attempt=attempt, injector=injector, embeddings=embeddings, call=call)
         current.set_attribute("incidentiq.tool.status", result.status.value)
         current.set_attribute("incidentiq.tool.injected_failure", result.injected_failure)
         if not result.ok:
@@ -254,6 +257,7 @@ def _execute_tool(
     attempt: int,
     injector: FailureInjector | None,
     embeddings: Callable[[], Any] | None = None,
+    call: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
 ) -> ToolResult:
     injector = injector or FailureInjector()
     started = time.perf_counter()
@@ -277,7 +281,9 @@ def _execute_tool(
 
     try:
         args = tool.validate_args(raw_args)
-        if tool.uses_embeddings:
+        if call is not None:
+            data = call(tool.name, raw_args)
+        elif tool.uses_embeddings:
             data = tool.run(conn, args, embeddings=embeddings() if embeddings else None)
         else:
             data = tool.run(conn, args)

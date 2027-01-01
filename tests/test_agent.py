@@ -699,3 +699,14 @@ class TestFailedActionIsNotSuccess:
             script=[LLMResponse(text='{"summary": "s", "uncertainties": []}')]))
         out = summarize(initial_state("IQ-1", "q"), ctx=ctx)
         assert out["status"] == "complete"
+
+
+def test_a_search_the_agent_asked_for_survives_the_document_limit():
+    """Rank scores of two queries do not compare; a low one must not drop the new hits."""
+    from incidentiq.agent.nodes import _merge_docs
+
+    held = [{"chunk_id": i, "rrf_score": 0.9} for i in range(12)]
+    new = [{"chunk_id": 3, "rrf_score": 0.1}, {"chunk_id": 99, "rrf_score": 0.1}]
+    merged = _merge_docs(held, new, new_first=True)
+    assert [d["chunk_id"] for d in merged[:2]] == [3, 99]
+    assert len(merged) == 12 and len({d["chunk_id"] for d in merged}) == 12

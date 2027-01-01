@@ -1,10 +1,33 @@
-# IncidentIQ - local stack.
-#   docker compose up -d        brings up Postgres + Jaeger (traces at :16686)
-#   docker compose --profile app up -d   also builds and runs the API and the
-#                                        mock control plane it sends actions to
+# IncidentIQ - the whole system on one machine.
+#   docker compose up --build     everything; open http://localhost:8000
+#   docker compose up -d postgres just the database, to run the API from source
 #
-# The API is behind a profile so you can develop it locally against the
-# containerised Postgres without rebuilding an image on every edit.
+# It needs no .env file, no API key and no model: the agent reasons with offline
+# rules. To use Claude, put LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY in .env.
+# Traces: docker compose --profile tracing up, then http://localhost:16686
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: api/Dockerfile
+  image: incidentiq
+
+x-env: &env
+  # Override the host: inside the compose network Postgres is `postgres`.
+  DATABASE_URL: postgresql://${POSTGRES_USER:-incidentiq}:${POSTGRES_PASSWORD:-incidentiq_dev_password}@postgres:5432/${POSTGRES_DB:-incidentiq}
+  LLM_PROVIDER: ${LLM_PROVIDER:-rules}
+  # Offline rules answer instantly; the pause lets a person follow the steps.
+  RULES_STEP_DELAY_S: ${RULES_STEP_DELAY_S:-0.8}
+  WARM_UP: "1"
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5}
+  # Ollama runs on your machine, which a container reaches by this name.
+  OLLAMA_BASE_URL: ${OLLAMA_DOCKER_URL:-http://host.docker.internal:11434}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
+  API_KEYS: ${API_KEYS:-dev-viewer-key:viewer:viewer,dev-approver-key:approver:approver}
+  # Approved actions cross a real network boundary here.
+  CONTROL_PLANE_URL: http://control-plane:8100
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
 services:
   postgres:
@@ -27,6 +50,7 @@ services:
       retries: 10
 
   jaeger:
+    profiles: ["tracing"]
     # Receives OTLP traces from the API and the control plane; UI at :16686.
     image: jaegertracing/all-in-one:1.62.0
     container_name: incidentiq-jaeger
@@ -35,50 +59,55 @@ services:
       - "127.0.0.1:16686:16686"   # UI
       - "127.0.0.1:4318:4318"     # OTLP over HTTP
 
-  api:
-    profiles: ["app"]
-    build:
-      # Root context: pyproject.toml is here and the package is under api/.
-      context: .
-      dockerfile: api/Dockerfile
-    container_name: incidentiq-api
-    restart: unless-stopped
+  setup:
+    # Runs once per start: schema, sample data, search index. Skips what exists.
+    <<: *app
+    container_name: incidentiq-setup
+    command: ["python", "scripts/setup_db.py"]
+    environment: *env
     depends_on:
       postgres:
+        condition: service_healthy
+
+  api:
+    # The API, the web UI it serves, and the MCP tool server the agent launches.
+    <<: *app
+    container_name: incidentiq-api
+    restart: unless-stopped
+    environment: *env
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      control-plane:
         condition: service_healthy
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
-    env_file: .env
-    environment:
-      # Override the host: inside the compose network Postgres is `postgres`.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-incidentiq}:${POSTGRES_PASSWORD:-incidentiq_dev_password}@postgres:5432/${POSTGRES_DB:-incidentiq}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
-      # Approved actions cross a real network boundary in the compose stack.
-      CONTROL_PLANE_URL: http://control-plane:8100
-    volumes:
-      # Cache the downloaded embedding model between container restarts.
-      - model_cache:/root/.cache/huggingface
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux; Docker Desktop has it already
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/readyz')"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
 
   control-plane:
-    profiles: ["app"]
-    build:
-      context: .
-      dockerfile: api/Dockerfile
+    # The mock system that approved actions are sent to. It records; it changes nothing real.
+    <<: *app
     container_name: incidentiq-control-plane
     restart: unless-stopped
     command: ["uvicorn", "incidentiq.controlplane.app:app", "--host", "0.0.0.0", "--port", "8100"]
+    environment: *env
     depends_on:
-      postgres:
-        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     ports:
-      # Unauthenticated mock: reachable from this machine only. The API uses
-      # the compose network, not this mapping.
+      # Unauthenticated mock: reachable from this machine only.
       - "127.0.0.1:${CONTROL_PLANE_PORT:-8100}:8100"
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-incidentiq}:${POSTGRES_PASSWORD:-incidentiq_dev_password}@postgres:5432/${POSTGRES_DB:-incidentiq}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8100/healthz')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
   postgres_data:
-  model_cache:

@@ -112,11 +112,16 @@ class GetServiceLogs(Tool):
             (args.service, levels, since),
         ).fetchall()
 
+        total = conn.execute(
+            "SELECT count(*) FROM log_entries WHERE service = %s AND level = ANY(%s) AND ts >= %s",
+            (args.service, levels, since),
+        ).fetchone()[0]
+
         return {
             "service": args.service,
             "time_window": args.time_window,
             "min_level": args.level,
-            "total_matching": len(rows),
+            "total_matching": total,
             "distinct_signatures": [
                 {"message": m, "count": n,
                  "first_seen": f.isoformat(), "last_seen": last.isoformat()}
@@ -375,6 +380,7 @@ class SearchSimilarIncidents(Tool):
             "result_count": len(hits),
             "results": [
                 {
+                    "chunk_id": h.chunk_id,
                     "doc_id": h.parent_doc_id,
                     "doc_type": h.doc_type,
                     "title": h.parent_title,
@@ -382,7 +388,7 @@ class SearchSimilarIncidents(Tool):
                     "relevance": round(h.rrf_score, 5),
                     "vector_rank": h.vector_rank,
                     "keyword_rank": h.keyword_rank,
-                    "excerpt": h.content[:600],
+                    "excerpt": h.content[:900],
                 }
                 for h in hits
             ],
