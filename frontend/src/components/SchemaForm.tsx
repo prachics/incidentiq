@@ -7,6 +7,9 @@ interface Props {
 }
 
 /** A form built from the schema the server publishes for an action's arguments. */
+/** Descriptions are written for the model; what follows the first sentence is instructions to it. */
+const firstSentence = (text?: string) => text?.split(/(?<=\.)\s/)[0]
+
 export function SchemaForm({ fields, values, original, errors, onChange }: Props) {
   return (
     <div className="space-y-3">
@@ -27,7 +30,7 @@ export function SchemaForm({ fields, values, original, errors, onChange }: Props
                 : f.name === 'reason'
                   ? <textarea {...shared} rows={3} onChange={(e) => set(e.target.value)} />
                   : <input {...shared} type={f.kind === 'string' ? 'text' : 'number'} min={f.minimum} max={f.maximum} onChange={(e) => set(e.target.value)} />}
-            <p id={`${id}-help`} className={`mt-1 text-xs ${errors[f.name] ? 'text-bad' : 'text-muted'}`}>{errors[f.name] ?? f.description}</p>
+            <p id={`${id}-help`} className={`mt-1 text-xs ${errors[f.name] ? 'text-bad' : 'text-muted'}`}>{errors[f.name] ?? firstSentence(f.description)}</p>
             {String(original[f.name] ?? '') !== text && (
               <p className="mt-1 text-xs break-words"><del className="text-muted">{String(original[f.name] || 'empty')}</del> → <ins className="font-medium no-underline">{text || 'empty'}</ins></p>
             )}

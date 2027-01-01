@@ -51,7 +51,7 @@ export default function App() {
     <a href={href} aria-current={on ? 'page' : undefined} className={`inline-flex min-h-10 items-center border-b-2 px-1 ${on ? 'border-link font-semibold text-link' : 'border-transparent hover:text-link'}`}>{label}</a>
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col overflow-clip">
       <header className="shrink-0 border-b border-line bg-surface">
         <div className="flex min-h-14 flex-wrap items-center gap-x-5 px-4">
           <a href="#/" className="text-[17px] font-semibold max-sm:w-full max-sm:pt-2">IncidentIQ</a>
@@ -83,7 +83,7 @@ export default function App() {
             {list.items && <IncidentList items={list.items} selected={route.id} />}
           </div>
         )}
-        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">
           <ErrorBoundary key={route.system ? 'system' : route.id ?? 'home'}>
             {list.error && <div className="p-4"><Problem>{list.error}</Problem></div>}
             {route.system ? <System status={status} />

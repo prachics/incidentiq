@@ -50,7 +50,7 @@ export function CaseView({ data, role, offline, hasModel, onChange }: Props) {
         ))}
       </nav>
 
-      <div ref={main} className={`min-w-0 flex-1 overflow-y-auto ${tab === 'evidence' || tab === 'audit' ? 'max-lg:hidden' : ''}`}>
+      <div ref={main} className={`relative min-w-0 flex-1 overflow-y-auto ${tab === 'evidence' || tab === 'audit' ? 'max-lg:hidden' : ''}`}>
         <div className="mx-auto max-w-[768px] space-y-6 p-4 lg:p-6">
           <header className="space-y-2">
             <a href="#/" className="inline-flex min-h-6 items-center gap-1 text-link xl:hidden"><ArrowLeft size={14} aria-hidden />All incidents</a>
@@ -78,7 +78,7 @@ export function CaseView({ data, role, offline, hasModel, onChange }: Props) {
               {t === 'evidence' ? 'Evidence' : 'Audit trail'}</button>
           ))}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
           {side === 'evidence' ? <>
             <div className="lg:hidden"><Evidence data={data} open={open} onBack={goBack} /></div>
             <div className="max-lg:hidden"><Evidence data={data} open={open} /></div>
