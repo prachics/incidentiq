@@ -1,7 +1,7 @@
 """FastAPI application.
 
 Operational endpoints live here: liveness, readiness, what is loaded, and the
-tool catalogue, so a fresh `docker compose --profile app up` can be checked.
+tool catalogue, so a fresh `docker compose up` can be checked.
 
 Investigations and approvals are in their own routers and need an API key.
 """
@@ -44,6 +44,8 @@ async def lifespan(app: FastAPI):
         log.warning("API_KEYS is empty: investigation and approval endpoints will answer 401")
     if getattr(app.state, "worker", None) is None:
         app.state.worker = Worker()
+        if settings.warm_up:
+            app.state.worker.warm_up()
     yield
     worker = getattr(app.state, "worker", None)
     if worker is not None:

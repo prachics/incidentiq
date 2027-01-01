@@ -16,15 +16,18 @@ ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app/api:/app HF_HOME=/opt/models
 # carries CUDA libraries that are dead weight here and took the image to 9.7GB.
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch
 
+# Dependencies only, against an empty package, so editing code does not reinstall
+# them or fetch the model again. The code itself is read from PYTHONPATH.
 COPY pyproject.toml ./
-COPY api/incidentiq ./api/incidentiq
-RUN pip install --no-cache-dir .
+RUN mkdir -p api/incidentiq && touch api/incidentiq/__init__.py \
+    && pip install --no-cache-dir . && pip uninstall -y incidentiq
 
 # The embedding model is part of the image, so a running container needs no network.
 ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 RUN python -c "from sentence_transformers import SentenceTransformer as S; S('${EMBEDDING_MODEL}')"
 ENV HF_HUB_OFFLINE=1
 
+COPY api/incidentiq ./api/incidentiq
 # Schema, sample data, setup script, and the evaluation package the UI reads from.
 COPY db ./db
 COPY seeds ./seeds

@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # Pause before each answer of the offline rules reasoner, so its steps can be
     # followed on screen. 0 turns it off.
     rules_step_delay_s: float = 0.0
+    # Load the search model and start the tool server when the API starts, rather than
+    # during the first investigation.
+    warm_up: bool = False
 
     # ── Embeddings ──────────────────────────────────────────
     embedding_provider: Literal["local", "openai"] = "local"
@@ -80,7 +83,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # Comma-separated `key:user:role`, where role is `viewer` or `approver`.
     api_keys: str = ""
-    # Built web UI to serve under /app. Empty means web/dist in a source checkout.
+    # Built web UI to serve under /app. Empty means frontend/dist in a source checkout.
     ui_dist: str = ""
 
     @field_validator("failure_injection_rate", "control_plane_fault_rate")

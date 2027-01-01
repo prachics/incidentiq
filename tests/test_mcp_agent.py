@@ -11,7 +11,6 @@ from incidentiq.config import get_settings
 from incidentiq.tools.base import ToolError, ToolStatus
 from incidentiq.tools.mcp_client import McpToolClient
 
-
 DEPLOYS = {"service": "web-frontend", "time_window": "7d"}
 
 

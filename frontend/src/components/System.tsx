@@ -41,7 +41,7 @@ export function System({ status }: { status: SystemStatus | null }) {
         <section className="space-y-2"><H2>These need a person's approval</H2><Table rows={tools.approval_required.map((t) => [t.name, t.description])} /></section>
       </>}
       <section className="space-y-2"><H2>Quality results</H2>
-        <p className="text-muted">Each scenario is a made-up incident with a known answer.</p>
+        <p className="text-muted">Each scenario is a made-up incident with a known answer. These were measured earlier with the model named here, not with what is running now.</p>
         {runs.length === 0 ? <p>No quality results yet.</p> : runs.map((r) => (
           <div key={r.id} className="space-y-2 border-t border-line pt-3">
             <p><strong>{r.valid ? `${pct(r.task_completion)} solved` : 'Not a valid result'}</strong>, {r.n} scenarios, {r.model ?? 'unknown model'}{r.generated_at ? `, ${clock(r.generated_at)}` : ''}.

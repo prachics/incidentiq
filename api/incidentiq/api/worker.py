@@ -46,6 +46,21 @@ class Worker:
             self._mcp = McpToolClient(settings)
         return InvestigationRunner(settings=settings, mcp=self._mcp)
 
+    def warm_up(self) -> None:
+        """Queue one search through the agent's own path, so the model is in memory in
+        this process and in the tool server before the first investigation."""
+        def run() -> None:
+            try:
+                with self._factory() as runner:
+                    runner.ctx.embeddings().embed_query("warm up")
+                    if runner.ctx.mcp is not None:
+                        runner.ctx.mcp.call("search_similar_incidents",
+                                            {"query": "warm up", "limit": 1})
+            except Exception:  # noqa: BLE001 - a cold start is slower, not broken
+                log.warning("warm-up failed", exc_info=True)
+
+        self._pool.submit(run)
+
     def is_active(self, investigation_id: str) -> bool:
         with self._lock:
             return investigation_id in self._active

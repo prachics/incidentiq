@@ -45,7 +45,8 @@ _METRIC = re.compile(r'"metric_name": "(\w+)", "latest_hour": ([\d.]+|null), '
                      r'"pct_change_vs_yesterday": (-?[\d.]+|null)')
 _DEPLOY = re.compile(r'"id": "([^"]+)", "version": "([^"]+)", "previous_version": "([^"]+)", '
                      r'"deployed_at": "([^"]+)"')
-_REJECTED = re.compile(r"act: the human REJECTED (\w+)\. Reason: (.*?)\. Revise the diagnosis")
+_REJECTED = re.compile(r"act: the human REJECTED (\w+) on ([\w-]+|its target)\. "
+                       r"Reason: (.*?)\. Revise the diagnosis")
 
 
 @dataclass
@@ -54,7 +55,7 @@ class Case:
     service: str | None
     calls: list[tuple[str, dict[str, Any], str, str]]   # tool, arguments, status, body
     docs: list[tuple[str, str, str, str, str]]          # id, title, type, service, excerpt
-    rejected: list[tuple[str, str]]                     # tool, reason
+    rejected: list[tuple[str, str, str]]                # tool, service, reason
 
     @classmethod
     def read(cls, prompt: str) -> Case:
@@ -118,7 +119,7 @@ class Case:
         found = [self.service] if self.service else []
         if self.service and (blamed := self.blamed(self.service)):
             found.append(blamed)
-        for _, reason in self.rejected:
+        for _, _, reason in self.rejected:
             found += [s for s in _SERVICE.findall(reason) if s not in found]
         return found
 
@@ -141,7 +142,7 @@ class Case:
             words = _words(doc[4])
             score = sum(count * len(_words(m) & words) / max(len(_words(m)), 1)
                         for m, count, _ in errors) / total
-            scored.append((score + (0.05 if doc[3] == service else 0.0), doc))
+            scored.append((score + (0.15 if doc[3] == service else 0.0), doc))
         best = max(scored, key=lambda s: s[0], default=None)
         return best if best and best[0] >= MIN_MATCH else None
 
@@ -253,7 +254,8 @@ class RulesProvider(LLMProvider):
 
         fix = _section(excerpt, "Resolution")
         tool, arguments = self._action(cause, fix, deploys, first_seen, doc_id)
-        refused = next((r for t, r in case.rejected if t == tool), None)
+        refused = next((why for t, on, why in case.rejected
+                        if (t, on) == (tool, cause)), None)
         if refused is not None:
             tool, arguments = "", {}
             remediation = (f'No action proposed: the earlier one was rejected ("{refused}"). '

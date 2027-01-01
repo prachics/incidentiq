@@ -105,7 +105,8 @@ def test_follows_a_dependency_only_when_it_dominates_the_errors():
 
 
 def test_a_rejected_action_is_not_proposed_again():
-    rejection = ("- act: the human REJECTED restart_service. Reason: we restarted it already. "
+    rejection = ("- act: the human REJECTED restart_service on orders-service. "
+                 "Reason: we restarted it already. "
                  "Revise the diagnosis")
     answer = propose("orders-service", SICK, DEADLOCK, extra=rejection)
     assert answer["remediation_tool"] == ""
@@ -113,8 +114,16 @@ def test_a_rejected_action_is_not_proposed_again():
 
 
 def test_a_service_named_in_a_rejection_is_examined_next():
-    rejection = ("- act: the human REJECTED restart_service. Reason: look at users-db first. "
+    rejection = ("- act: the human REJECTED restart_service on orders-service. "
+                 "Reason: look at users-db first. "
                  "Revise the diagnosis")
     answer = ask(prompts.PLAN, prompt("orders-service", SICK, DEADLOCK, extra=rejection))
     assert answer["tool_name"] == "get_service_logs"
     assert answer["arguments"]["service"] == "users-db"
+
+
+def test_a_rejection_on_one_service_does_not_rule_out_another():
+    rejection = ("- act: the human REJECTED restart_service on users-db. Reason: wrong one. "
+                 "Revise the diagnosis")
+    answer = propose("orders-service", SICK, DEADLOCK, extra=rejection)
+    assert answer["remediation_tool"] == "restart_service"

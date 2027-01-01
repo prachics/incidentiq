@@ -1,6 +1,6 @@
 """The mock control plane as its own HTTP service.
 
-`docker compose --profile app up` runs it next to the API, and setting
+`docker compose up` runs it next to the API, and setting
 CONTROL_PLANE_URL points the API at it, so an approved action crosses a real
 network boundary. Without that variable the API uses the same logic in-process.
 

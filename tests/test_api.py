@@ -131,6 +131,6 @@ def test_readiness_says_how_answers_are_produced(client):
 def test_a_rejection_stays_in_the_prompt_however_many_steps_follow():
     from incidentiq.agent.prompts import render_scratchpad
 
-    rejected = "act: the human REJECTED restart_service. Reason: not yet."
+    rejected = "act: the human REJECTED restart_service on orders. Reason: not yet."
     text = render_scratchpad(["intake", rejected, *[f"step {i}" for i in range(40)]])
     assert text.startswith(f"- {rejected}") and "step 39" in text and "step 1\n" not in text

@@ -18,6 +18,7 @@ x-env: &env
   LLM_PROVIDER: ${LLM_PROVIDER:-rules}
   # Offline rules answer instantly; the pause lets a person follow the steps.
   RULES_STEP_DELAY_S: ${RULES_STEP_DELAY_S:-0.8}
+  WARM_UP: "1"
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5}
   # Ollama runs on your machine, which a container reaches by this name.

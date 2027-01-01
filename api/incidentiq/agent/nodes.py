@@ -251,8 +251,14 @@ def retrieve(state: InvestigationState, ctx: NodeContext) -> dict[str, Any]:
     }
 
 
-def _merge_docs(held: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Union of passages, the best-scoring copy of each chunk kept."""
+def _merge_docs(held: list[dict[str, Any]], new: list[dict[str, Any]], *,
+                new_first: bool = False) -> list[dict[str, Any]]:
+    """Union of passages, at most 12, the best-scoring copy of each chunk kept. Scores
+    of different queries do not compare, so `new_first` ranks a search the agent asked
+    for above what it already held; otherwise its results could be cut straight away."""
+    if new_first:
+        fresh = {d["chunk_id"] for d in new}
+        return [*new, *(d for d in held if d["chunk_id"] not in fresh)][:12]
     best = {d["chunk_id"]: d for d in held}
     for d in new:
         if d["chunk_id"] not in best or d["rrf_score"] > best[d["chunk_id"]]["rrf_score"]:
@@ -406,7 +412,7 @@ def execute_tool_node(state: InvestigationState, ctx: NodeContext) -> dict[str, 
              "parent_doc_id": r["doc_id"], "title": r["title"], "service": r["service"],
              "excerpt": r["excerpt"], "rrf_score": r["relevance"],
              "vector_rank": r["vector_rank"], "keyword_rank": r["keyword_rank"]}
-            for r in (last.data or {}).get("results", [])])
+            for r in (last.data or {}).get("results", [])], new_first=True)
 
     return {
         **found,
@@ -765,8 +771,9 @@ def act(state: InvestigationState, ctx: NodeContext) -> dict[str, Any]:
             "status": "running",
             "should_continue": True,
             "scratchpad": [
-                f"act: the human REJECTED {pending.get('tool_name')}. "
-                f"Reason: {rejection_reason or 'not given'}. "
+                f"act: the human REJECTED {pending.get('tool_name')} on "
+                f"{(pending.get('arguments') or {}).get('service') or 'its target'}. "
+                f"Reason: {(rejection_reason or 'not given').rstrip('.')}. "
                 "Revise the diagnosis - do not propose this action again."
             ],
             "events": [_event("act", started, ok=True, decision="rejected")],

@@ -116,7 +116,7 @@ function Diagnosis({ data, hasModel, offline, onOpen }: { data: Case; hasModel: 
   )
   if (p.abstained) return (
     <section aria-label="Diagnosis" className="space-y-4">
-      <div><H2>Not enough evidence to name a cause</H2><p className="first-letter:uppercase">{p.abstention_reason}.</p>
+      <div><H2>Not enough evidence to name a cause</H2><p>The agent's reason: {p.abstention_reason}.</p>
         <p className="text-muted">The agent stops here instead of guessing. Nothing was changed.</p></div>
       {sources}
     </section>

@@ -30,7 +30,7 @@ export function Evidence({ data, open, onBack }: Props) {
           {tools.map((t, i) => (
             <Source key={i} id={`check:${i}`} open={open}>
               <div className="flex justify-between gap-3">
-                <p className="font-medium first-letter:uppercase">{checkName(t)}</p>
+                <p className="font-medium">{checkName(t)}</p>
                 <span className="shrink-0 text-xs text-muted">{duration(t.latency_ms ?? 0)}{t.attempt > 1 ? ` · try ${t.attempt}` : ''}</span>
               </div>
               <p className={`break-words ${worked(t) ? '' : 'text-bad'}`}>{finding(t)}</p>

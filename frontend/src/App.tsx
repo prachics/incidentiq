@@ -30,6 +30,8 @@ function Loading() {
 
 function OpenCase({ id, role, offline, hasModel, onChange }: { id: string; role: Role; offline: boolean; hasModel: boolean; onChange: () => void }) {
   const { data, error, refresh } = useCase(id, role)
+  const status = data?.inv.status
+  useEffect(() => { if (status) onChange() }, [status, onChange])   // the list shows the same status at once
   if (error) return <div className="space-y-3 p-6"><Problem>{error}</Problem><a className="text-link underline" href="#/">All incidents</a></div>
   if (!data) return <Loading />
   return <CaseView data={data} role={role} offline={offline} hasModel={hasModel} onChange={() => { refresh(); onChange() }} />
@@ -82,7 +84,7 @@ export default function App() {
           </div>
         )}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-          <ErrorBoundary key={location.hash}>
+          <ErrorBoundary key={route.system ? 'system' : route.id ?? 'home'}>
             {list.error && <div className="p-4"><Problem>{list.error}</Problem></div>}
             {route.system ? <System status={status} />
               : route.id ? <OpenCase key={route.id} id={route.id} role={role} offline={list.offline} hasModel={!!status && status.llm_provider !== 'rules'} onChange={list.refresh} />

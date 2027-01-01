@@ -125,7 +125,7 @@ export function steps(events: NodeEvent[], scratchpad: string[], tools: ToolCall
         step.tool = call + attempts - 1
         call += attempts
         const done = tools[step.tool]
-        step.label = done ? `Checked ${checkName(done)}` : `Ran ${e.tool}`
+        step.label = !done ? `Ran ${e.tool}` : done.tool_name === 'search_similar_incidents' ? 'Looked up incidents with these errors' : `Checked ${checkName(done)}`
         if (done) step.text = finding(done)
         if (attempts > 1) step.notes.push(`${attempts} tries`)
         if (e.transport === 'mcp') step.notes.push('via MCP tool server')
@@ -177,7 +177,7 @@ export function auditSentence(e: AuditEvent): string {
     case 'investigation_requested': return 'Reported the incident.'
     case 'investigation_resumed': return 'Resumed the investigation from its last saved step.'
     case 'approval_requested': return `Asked for approval to ${action(String(p.tool), (p.arguments ?? {}) as Args)}.`
-    case 'approval_decided': return `${decisionLabel(String(p.decision))} the proposal${p.reason ? `: “${p.reason}”` : ''}.`.replace('Approved with changes the proposal', 'Approved the proposal with changes')
+    case 'approval_decided': return `${decisionLabel(String(p.decision))} the proposal${p.reason ? `: “${p.reason}”` : '.'}`.replace('Approved with changes the proposal', 'Approved the proposal with changes')
     case 'approval_rejected': return 'The rejection and its reason were handed back to the agent.'
     case 'action_executed': {
       const r = (p.result ?? {}) as Args
