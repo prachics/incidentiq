@@ -248,7 +248,10 @@ def render_tool_calls(calls: list[dict[str, Any]], limit: int = 10) -> str:
 def render_scratchpad(scratchpad: list[str], limit: int = 12) -> str:
     if not scratchpad:
         return "(no reasoning recorded yet)"
-    return "\n".join(f"- {s}" for s in scratchpad[-limit:])
+    # A rejection stays visible however many steps follow it: the agent must not
+    # propose the same action again because the reason scrolled out of view.
+    older = [s for s in scratchpad[:-limit] if s.startswith("act: the human REJECTED")]
+    return "\n".join(f"- {s}" for s in older + scratchpad[-limit:])
 
 
 FIX_ARGUMENTS = """You correct the arguments of a remediation an incident agent proposed.

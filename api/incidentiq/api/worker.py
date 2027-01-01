@@ -22,19 +22,29 @@ from opentelemetry import context as otel_context
 from incidentiq.agent.graph import InvestigationRunner
 from incidentiq.config import get_settings
 from incidentiq.telemetry import INVESTIGATIONS_SETTLED, link_to, span, traceparent
+from incidentiq.tools.mcp_client import McpToolClient
 
 log = logging.getLogger(__name__)
 
 
 class Worker:
     def __init__(self, runner_factory: Callable[[], InvestigationRunner] | None = None):
-        self._factory = runner_factory or InvestigationRunner
+        self._mcp: McpToolClient | None = None
+        self._factory = runner_factory or self._runner
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="investigation")
         self._futures: list[Future] = []
         self._active: set[str] = set()
         self._follow_ups: dict[str, tuple[Callable[[InvestigationRunner], object],
                                           otel_context.Context]] = {}
         self._lock = threading.Lock()
+
+    def _runner(self) -> InvestigationRunner:
+        """Runners come and go; the MCP tool server they share stays up. Jobs run one at
+        a time on the pool's single thread, so nothing else touches it meanwhile."""
+        settings = get_settings()
+        if self._mcp is None and settings.tool_transport == "mcp":
+            self._mcp = McpToolClient(settings)
+        return InvestigationRunner(settings=settings, mcp=self._mcp)
 
     def is_active(self, investigation_id: str) -> bool:
         with self._lock:
@@ -88,6 +98,8 @@ class Worker:
 
     def shutdown(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)
+        if self._mcp is not None:
+            self._mcp.close()
 
     def _submit(self, investigation_id: str, job: Callable[[InvestigationRunner], object],
                 *, reserved: bool = False,

@@ -111,3 +111,26 @@ def test_no_ui_is_mounted_without_a_build(tmp_path):
     from incidentiq.api.main import mount_ui
 
     assert mount_ui(FastAPI(), tmp_path) is False
+
+
+def test_the_ui_prefix_reaches_the_same_endpoints(client):
+    """The UI calls /api/...; that works without a dev server in front."""
+    assert client.get("/api/healthz").json() == {"status": "ok"}
+    assert client.get("/api/tools").json() == client.get("/tools").json()
+    assert client.get("/api/approvals").status_code == client.get("/approvals").status_code
+
+
+def test_readiness_says_how_answers_are_produced(client):
+    """The UI tells the reader whether a model or fixed rules are reasoning."""
+    r = client.get("/readyz")
+    if r.status_code == 503:
+        database_missing("database not reachable")
+    assert {"llm_provider", "llm_model", "tool_transport"} <= r.json().keys()
+
+
+def test_a_rejection_stays_in_the_prompt_however_many_steps_follow():
+    from incidentiq.agent.prompts import render_scratchpad
+
+    rejected = "act: the human REJECTED restart_service. Reason: not yet."
+    text = render_scratchpad(["intake", rejected, *[f"step {i}" for i in range(40)]])
+    assert text.startswith(f"- {rejected}") and "step 39" in text and "step 1\n" not in text

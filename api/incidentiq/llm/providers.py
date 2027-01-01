@@ -26,10 +26,16 @@ class AnthropicProvider(LLMProvider):
     def model_name(self) -> str:
         return self._model
 
+    # The nodes ask for 400-1200 tokens, sized for a local model's visible answer.
+    # Current Claude models think first and thinking counts against max_tokens, so
+    # that cap would cut the JSON off. Low effort keeps the thinking short.
+    MIN_OUTPUT_TOKENS = 8000
+
     def _call(self, system, messages, tools, max_tokens) -> LLMResponse:
         kwargs: dict[str, Any] = {
             "model": self._model,
-            "max_tokens": max_tokens,
+            "max_tokens": max(max_tokens, self.MIN_OUTPUT_TOKENS),
+            "output_config": {"effort": "low"},
             "system": system,
             "messages": messages,
         }
@@ -229,6 +235,9 @@ def _build(provider: str, model: str, key_or_url: str, seed: int | None = None) 
         return AnthropicProvider(key_or_url, model)
     if provider == "ollama":
         return OllamaProvider(key_or_url, model, seed=seed)
+    if provider == "rules":
+        from incidentiq.llm.rules import RulesProvider
+        return RulesProvider(float(key_or_url))
     if provider == "stub":
         return StubProvider()
     raise ValueError(f"unknown llm provider {provider!r}")
@@ -241,4 +250,6 @@ def get_llm(settings: Settings | None = None) -> LLMProvider:
         return _build("anthropic", s.anthropic_model, s.anthropic_api_key)
     if s.llm_provider == "ollama":
         return _build("ollama", s.ollama_model, s.ollama_base_url, s.llm_seed)
+    if s.llm_provider == "rules":
+        return _build("rules", "rules", str(s.rules_step_delay_s))
     return StubProvider()

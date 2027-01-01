@@ -21,6 +21,8 @@ from incidentiq.api.auth import Viewer
 router = APIRouter(prefix="/evals", tags=["evals"])
 
 RESULTS = Path(__file__).resolve().parents[3] / "evals" / "results"
+# The run docs/EVALS.md publishes. Newer `run_*.json` files are local and not committed.
+PUBLISHED = RESULTS / "phase4" / "m4.json"
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -38,6 +40,8 @@ def _load(path: Path) -> dict[str, Any]:
     return {
         "id": path.stem.removeprefix("run_"), "summary": d.get("summary", {}),
         "failure_analysis": d.get("failure_analysis", {}), "by_kind": by_kind,
+        "failed": [{"query": r.get("query"), "why": r.get("failure_note") or "wrong answer"}
+                   for r in rows if not r.get("task_success") and not r.get("error")],
         "n": len(rows), "harness_errors": errors,
         "valid": len(rows) > 0 and errors / len(rows) < 0.2,
     }
@@ -46,10 +50,14 @@ def _load(path: Path) -> dict[str, Any]:
 @router.get("/runs")
 def runs(_: Viewer) -> list[dict[str, Any]]:
     out = []
-    for p in sorted(RESULTS.glob("run_*.json"), reverse=True):
+    published = [PUBLISHED] if PUBLISHED.is_file() else []
+    for p in [*sorted(RESULTS.glob("run_*.json"), reverse=True), *published]:
         r = _load(p)
         out.append({k: r[k] for k in ("id", "n", "harness_errors", "valid")} | {
-            "model": r["summary"].get("model"), "task_completion": r["summary"].get("task_completion")})
+            "model": r["summary"].get("model"),
+            "task_completion": r["summary"].get("task_completion"),
+            "generated_at": r["summary"].get("generated_at"),
+            "failed": r["failed"]})
     return out
 
 

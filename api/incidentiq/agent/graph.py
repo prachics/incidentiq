@@ -151,7 +151,7 @@ class InvestigationRunner:
     """
 
     def __init__(self, settings: Settings | None = None, llm=None, conn=None,
-                 control_plane=None):
+                 control_plane=None, mcp=None):
         from incidentiq.llm import get_llm
         from incidentiq.tools.base import FailureInjector
 
@@ -170,6 +170,12 @@ class InvestigationRunner:
         if control_plane is None:
             from incidentiq.controlplane.client import ControlPlaneClient
             control_plane = ControlPlaneClient.from_settings(self.conn, self.settings)
+        # A caller that runs many investigations passes one client, so the tool server
+        # (and the search model it loads) is started once rather than once per run.
+        self._own_mcp = None
+        if mcp is None and self.settings.tool_transport == "mcp":
+            from incidentiq.tools.mcp_client import McpToolClient
+            mcp = self._own_mcp = McpToolClient(self.settings)
         self.ctx = NodeContext(
             conn=self.conn,
             llm=llm or get_llm(self.settings),
@@ -177,6 +183,7 @@ class InvestigationRunner:
             tool_max_retries=self.settings.tool_max_retries,
             control_plane=control_plane,
             settings=self.settings,
+            mcp=mcp,
         )
         self._cp_conn = psycopg.connect(self.settings.database_url, autocommit=True)
         self.checkpointer = PostgresSaver(self._cp_conn)
@@ -184,6 +191,8 @@ class InvestigationRunner:
         self.graph = build_graph(self.ctx, self.checkpointer)
 
     def close(self) -> None:
+        if self._own_mcp is not None:
+            self._own_mcp.close()
         if self._own_control_plane:
             self.ctx.control_plane.close()
         self._cp_conn.close()

@@ -1,48 +1,59 @@
-import type { ReactNode } from 'react'
-import type { Status } from '../types'
+import { Check, CircleAlert, CircleDot, Clock, Hourglass, type LucideIcon } from 'lucide-react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { Status } from '../api/types'
 
-const STATUS: Record<Status, { label: string; cls: string; pulse?: boolean }> = {
-  queued: { label: 'QUEUED', cls: 'text-muted' },
-  running: { label: 'RUNNING', cls: 'text-fg', pulse: true },
-  awaiting_approval: { label: 'NEEDS APPROVAL', cls: 'text-warn' },
-  complete: { label: 'DONE', cls: 'text-ok' },
-  failed: { label: 'FAILED', cls: 'text-bad' },
+const STATUS: Record<Status, { label: string; icon: LucideIcon; cls: string }> = {
+  queued: { label: 'Queued', icon: Clock, cls: 'bg-sunken text-muted' },
+  running: { label: 'Investigating', icon: CircleDot, cls: 'bg-selected text-link' },
+  awaiting_approval: { label: 'Needs approval', icon: Hourglass, cls: 'bg-wait-bg text-wait' },
+  complete: { label: 'Complete', icon: Check, cls: 'bg-ok-bg text-ok' },
+  failed: { label: 'Failed', icon: CircleAlert, cls: 'bg-bad-bg text-bad' },
 }
 
-export function StatusPill({ status }: { status: Status }) {
+export function StatusTag({ status }: { status: Status }) {
   const s = STATUS[status]
   return (
-    <span className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-medium tracking-wide ${s.cls}`}>
-      <span className={`dot size-1.5 bg-current ${s.pulse ? 'animate-pulse' : ''}`} />{s.label}
+    <span className={`inline-flex items-center gap-1 rounded-[6px] px-2 text-xs leading-5 ${s.cls}`}>
+      <s.icon size={12} aria-hidden />{s.label}
     </span>
   )
 }
 
-export function ago(iso: string) {
-  const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (s < 60) return `${s}s ago`
-  if (s < 3600) return `${Math.round(s / 60)}m ago`
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`
-  return `${Math.round(s / 86400)}d ago`
+const KIND = {
+  primary: 'bg-link text-white hover:bg-ink disabled:bg-sunken disabled:text-muted',
+  plain: 'border border-field bg-surface text-ink hover:bg-sunken disabled:border-line disabled:text-muted disabled:hover:bg-surface',
+  danger: 'bg-bad text-white hover:bg-ink disabled:bg-sunken disabled:text-muted',
+}
+export function Button({ kind = 'plain', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof KIND }) {
+  return <button type="button" {...rest}
+    className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[6px] px-4 font-medium sm:min-h-10 ${KIND[kind]} ${className}`} />
 }
 
-/** A bordered section with a mono caption, like a pane in a terminal multiplexer. */
-export function Card({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
+export const INPUT = 'w-full rounded-[6px] border border-field bg-surface px-3 py-2'
+
+export const H2 = ({ children }: { children: ReactNode }) => <h2 className="text-[15px] font-semibold">{children}</h2>
+
+/** An error stays until the person fixes it or closes it. */
+export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   return (
-    <section className="border border-line bg-panel">
-      {title && (
-        <header className="flex items-center justify-between border-b border-line px-4 py-2">
-          <h2 className="font-mono text-[11px] uppercase tracking-[0.12em] text-faint">{title}</h2>{right}
-        </header>
-      )}
-      <div className="p-4">{children}</div>
-    </section>
+    <div role="alert" className="flex items-start gap-2 rounded-[6px] bg-bad-bg px-3 py-2 text-bad">
+      <CircleAlert size={16} className="mt-[3px] shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 break-words">{children}</div>
+      {onClose && <button type="button" onClick={onClose} className="shrink-0 underline">Dismiss</button>}
+    </div>
   )
 }
 
-export const Mono = ({ children }: { children: ReactNode }) =>
-  <code className="bg-raised px-1.5 py-0.5 font-mono text-[12px] text-muted">{children}</code>
+export function Raw({ label, value }: { label: string; value: unknown }) {
+  return (
+    <details>
+      <summary className="py-1 text-xs text-link">{label}</summary>
+      <pre tabIndex={0} aria-label={label} className="max-h-72 overflow-auto rounded-[6px] bg-sunken p-3 font-mono text-xs leading-[18px] whitespace-pre-wrap break-words">
+        {typeof value === 'string' ? value : JSON.stringify(value, null, 2)}
+      </pre>
+    </details>
+  )
+}
 
-/** Small mono label above a value. */
-export const Label = ({ children }: { children: ReactNode }) =>
-  <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-faint">{children}</p>
+export const LinkButton = (p: ButtonHTMLAttributes<HTMLButtonElement>) =>
+  <button type="button" {...p} className={`min-h-6 text-left text-link underline underline-offset-2 hover:text-ink ${p.className ?? ''}`} />

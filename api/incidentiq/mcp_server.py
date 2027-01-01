@@ -43,9 +43,13 @@ def _listing(tool: Tool) -> types.Tool:
     )
 
 
-def _error(message: str) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(type="text", text=message)],
-                                is_error=True)
+def _error(message: str, *, status: ToolStatus | None = None,
+           error: str | None = None) -> types.CallToolResult:
+    """`status` lets a client tell a wrong argument, which a retry cannot fix, from a
+    failure that may pass."""
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=message)], is_error=True,
+        structured_content={"status": status.value, "error": error} if status else None)
 
 
 def _connect(settings: Settings) -> psycopg.Connection:
@@ -80,7 +84,8 @@ def run_tool(name: str, arguments: dict[str, Any] | None,
                               injector=injector,
                               embeddings=lambda: get_embedding_provider(settings))
     if result.status is not ToolStatus.SUCCESS:
-        return _error(f"{name} failed ({result.status.value}): {result.error}")
+        return _error(f"{name} failed ({result.status.value}): {result.error}",
+                      status=result.status, error=result.error)
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=json.dumps(result.data, default=str))],
         structured_content=json.loads(json.dumps(result.data, default=str)),

@@ -56,6 +56,22 @@ app = FastAPI(
     version="0.2.0",
     lifespan=lifespan,
 )
+
+
+class ApiPrefix:
+    """Also answer every path under /api. The UI calls /api/..., so the same build
+    works behind the Vite dev server, which strips the prefix, and served from here."""
+
+    def __init__(self, app: Any):
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+            scope = {**scope, "path": scope["path"][4:], "raw_path": scope["raw_path"][4:]}
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(ApiPrefix)
 app.include_router(investigations.router)
 app.include_router(approvals.router)
 app.include_router(claims.router)
@@ -85,9 +101,8 @@ def me(who: Viewer) -> dict[str, str]:
 def mount_ui(target: FastAPI, dist: Path) -> bool:
     """Serve the built web UI under /app when it exists. Returns whether it did.
 
-    Under /app rather than / because UI routes like /investigations/IQ-1 would
-    otherwise collide with the API's own paths. Every /app path returns the
-    single-page app's index; the browser router takes it from there.
+    Under /app rather than / so its files never collide with the API's own paths.
+    Every /app path returns the single-page app's index.
     """
     index = dist / "index.html"
     if not index.is_file():
@@ -107,7 +122,7 @@ def mount_ui(target: FastAPI, dist: Path) -> bool:
 
 
 mount_ui(app, Path(get_settings().ui_dist) if get_settings().ui_dist
-         else Path(__file__).resolve().parents[3] / "web" / "dist")
+         else Path(__file__).resolve().parents[3] / "frontend" / "dist")
 
 
 def _connect() -> psycopg.Connection:
@@ -142,7 +157,9 @@ def readiness() -> dict[str, Any]:
         checks["database"] = f"unreachable: {exc}"
 
     checks["llm_provider"] = settings.llm_provider
+    checks["llm_model"] = settings.llm_model
     checks["embedding_model"] = settings.embedding_model
+    checks["tool_transport"] = settings.tool_transport
 
     ready = checks.get("database") == "ok" and checks.get("indexed_chunks", 0) > 0
     if not ready:

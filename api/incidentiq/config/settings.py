@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     # ── LLM provider ────────────────────────────────────────
-    llm_provider: Literal["anthropic", "ollama", "stub"] = "ollama"
+    llm_provider: Literal["anthropic", "ollama", "rules", "stub"] = "ollama"
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5"
     ollama_base_url: str = "http://localhost:11434"
@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # A fixed sampling seed (Ollama only). The eval harness sets one, so two runs
     # differ because the code did, not because sampling did.
     llm_seed: int | None = None
+    # Pause before each answer of the offline rules reasoner, so its steps can be
+    # followed on screen. 0 turns it off.
+    rules_step_delay_s: float = 0.0
 
     # ── Embeddings ──────────────────────────────────────────
     embedding_provider: Literal["local", "openai"] = "local"
@@ -52,6 +55,9 @@ class Settings(BaseSettings):
     # ── Agent behaviour ─────────────────────────────────────
     max_iterations: int = 8
     tool_max_retries: int = 3
+    # How the agent reaches its read-only tools: `mcp` launches the MCP server and
+    # calls it over stdio; `inprocess` calls the same functions directly.
+    tool_transport: Literal["mcp", "inprocess"] = "mcp"
 
     # ── Failure injection ───────────────────────────────────
     failure_injection_enabled: bool = False
@@ -90,6 +96,12 @@ class Settings(BaseSettings):
         if v < 1:
             raise ValueError(f"must be at least 1, got {v}")
         return v
+
+    @property
+    def llm_model(self) -> str:
+        """The model in use, for display."""
+        return {"anthropic": self.anthropic_model, "ollama": self.ollama_model}.get(
+            self.llm_provider, self.llm_provider)
 
     def require_llm_credentials(self) -> None:
         """Fail loudly at startup rather than on the first agent call."""

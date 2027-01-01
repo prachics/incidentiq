@@ -16,6 +16,10 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
 
+# Most tests are about the graph, not the transport; tests/test_mcp_agent.py runs
+# the agent against the real MCP server.
+os.environ.setdefault("TOOL_TRANSPORT", "inprocess")
+
 from incidentiq import telemetry  # noqa: E402
 
 SPANS = InMemorySpanExporter()

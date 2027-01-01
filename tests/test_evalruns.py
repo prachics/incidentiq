@@ -56,3 +56,11 @@ def test_run_id_cannot_escape_the_results_directory():
         assert exc.status_code == 404
     else:
         raise AssertionError("path traversal was not rejected")
+
+
+def test_the_published_run_is_listed_with_what_it_got_wrong():
+    from incidentiq.api.auth import Principal
+
+    row = evalruns.runs(Principal(user="v", role="viewer"))[-1]
+    assert row["id"] == "m4" and row["valid"]
+    assert len(row["failed"]) == round(row["n"] * (1 - row["task_completion"]))
